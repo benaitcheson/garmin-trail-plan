@@ -78,7 +78,7 @@ def _strides(reps: int = 6) -> Step:
     )
 
 
-def easy(day: date, minutes: int, title: str = "Easy Run") -> Session:
+def easy(day: date, minutes: int, title: str = "Yap and Trot") -> Session:
     minutes = r5(minutes)
     steps = [Step("run", minutes * M, 2, EASY_NOTE)] if minutes <= 25 else [
         _warmup(10),
