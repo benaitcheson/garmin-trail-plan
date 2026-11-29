@@ -47,7 +47,7 @@ class Week:
 
     @property
     def run_minutes(self) -> int:
-        return sum(s.minutes for s in self.sessions if s.is_run)
+        return sum(s.minutes for s in self.sessions if s.counts)
 
     @property
     def label(self) -> str:
@@ -242,6 +242,12 @@ def _week_sessions(
     easy_days: list[date] = []
 
     days = run_days(W, a.days)
+    # Every 4th hard week of a trail base/build swaps the midweek session for a Saturday
+    # parkrun: flat speed the hills never give you. Needs a Sunday long run and a spare Saturday.
+    parkrun = (
+        not race.road and phase in ("base", "build") and not easy_wk
+        and level % 4 == 3 and days < 5 and a.long_day == 6
+    )
     for offset, role in LAYOUTS[days]:
         d = long_date + timedelta(days=offset)
         if first_recovery:
@@ -254,13 +260,15 @@ def _week_sessions(
                 easy_days.append(d)
         elif role == "L":
             if phase == "peak" and not deload:
-                out.append(w.race_sim(d, max(L, 60), vph, race.ultra))
+                # Races that run into the night get one long run that finishes in the dark.
+                night = race.finishes_after_dark and level == 0
+                out.append(w.race_sim(d, max(L, 60), vph, race.ultra, night=night))
             else:
                 # Every third base week the long run finishes steady, for a change of gear.
                 steady = phase == "base" and not deload and level % 3 == 2
                 out.append(w.long_run(d, max(L, 45), vph, steady_finish=steady))
         elif role == "Q1":
-            if easy_wk:
+            if easy_wk or parkrun:
                 out.append(w.strides(d, 35))
             elif phase in ("base", "build", "peak"):
                 out.append(_key_session(d, phase, level, W, has_q2=days >= 5))
@@ -275,6 +283,8 @@ def _week_sessions(
                 out.append(w.steady(d, level))
             else:
                 out.append(w.strides(d, 35))
+        elif role == "E" and offset == -2 and parkrun:
+            out.append(w.time_trial(long_date - timedelta(days=1), 5))
         elif (
             role == "E" and offset == 1 and race.ultra and days >= 4
             and phase in ("build", "peak") and not deload
@@ -286,9 +296,13 @@ def _week_sessions(
     if first_recovery:
         out += [w.easy(d, 30) for d in easy_days[-3:]]
     elif easy_days:
-        spare = W - sum(s.minutes for s in out)
+        spare = W - sum(s.minutes for s in out if s.counts)
         each = clamp(spare / len(easy_days), 20 if W < 180 else 30, 90 if race.ultra else 75)
         out += [w.easy(d, each) for d in easy_days]
+
+    # Closer to race day a fifth run helps if you can fit it in: offered, never required.
+    if not race.road and phase in ("build", "peak") and not deload and days == 4:
+        out.append(w.optional_easy(long_date - timedelta(days=3), clamp(W * 0.15, 40, 75)))
 
     if a.strength and not first_recovery:
         offsets = [-3, 2] if phase == "base" and not deload else [-3]
@@ -303,6 +317,8 @@ def _key_session(d: date, phase: str, level: int, W: float, has_q2: bool) -> Ses
     `level` counts the non-deload weeks so far in this phase. Each session type keeps
     its own progression, so rotating doesn't reset how hard it is.
     """
+    if not has_q2 and phase != "peak":
+        level -= (level + 1) // 4  # every 4th week is a parkrun week (see _week_sessions)
     if phase == "base":
         cycle, slot = divmod(level, 4)
         easy_min = clamp(W * 0.12, 20, 50)
@@ -316,11 +332,20 @@ def _key_session(d: date, phase: str, level: int, W: float, has_q2: bool) -> Ses
     if has_q2:  # 5+ run days: the second session (fartlek / steady) already adds the variety
         return w.hill_repeats(d, level) if phase == "build" else w.climb_tempo(d, level)
     if phase == "build":
-        # Hills every other week, with a fartlek or steady run in between.
-        if level % 2 == 0:
+        cycle, slot = divmod(level, 4)
+        if slot == 0:
             return w.hill_repeats(d, level // 2)
-        return w.fartlek(d, level // 2) if level % 4 == 1 else w.steady(d, level // 4)
-    return w.climb_tempo(d, level // 2) if level % 2 == 0 else w.steady(d, 2 + level // 2)
+        if slot == 1:
+            return w.fartlek(d, level // 2)
+        if slot == 2:  # hard hiking: what most of a mountain ultra's climbing actually is
+            return w.hike_repeats(d, min(5 + cycle, 6))
+        return w.steady(d, cycle)
+    cycle, slot = divmod(level, 3)
+    if slot == 0:
+        return w.climb_tempo(d, level - cycle)
+    if slot == 1:
+        return w.hike_repeats(d, min(4 + cycle, 5), mins=5)
+    return w.steady(d, 2 + cycle)
 
 
 def _road_session(
@@ -359,11 +384,11 @@ def _trim(sessions: list[Session], cap: float) -> list[Session]:
     easy runs go shorter - a 20-min midweek run next to a 3h long run is wasted.
     """
     def total() -> int:
-        return sum(s.minutes for s in sessions if s.is_run)
+        return sum(s.minutes for s in sessions if s.counts)
 
     sessions = list(sessions)
     while total() > cap:
-        easy = sorted((s for s in sessions if s.kind == "easy"), key=lambda s: s.minutes, reverse=True)
+        easy = sorted((s for s in sessions if s.kind == "easy" and s.counts), key=lambda s: s.minutes, reverse=True)
         b2b = next((s for s in sessions if s.kind == "b2b"), None)
         excess = total() - cap
         # Always cut at least 5 min: durations round to 5, so a smaller cut could be a no-op.
@@ -376,7 +401,7 @@ def _trim(sessions: list[Session], cap: float) -> list[Session]:
         elif easy and easy[0].minutes > 25:
             s = easy[0]
             sessions[sessions.index(s)] = w.easy(s.date, max(20, s.minutes - cut))
-        elif easy and sum(s.is_run for s in sessions) > 3:
+        elif easy and sum(s.counts for s in sessions) > 3:
             sessions.remove(easy[-1])
         elif b2b:
             sessions[sessions.index(b2b)] = w.easy(b2b.date, 30)

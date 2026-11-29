@@ -20,7 +20,7 @@ from .planner import build_season, monday
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
-STATUS_MARK = {"done": "✓", "partial": "~", "missed": "✗", "planned": " ", "dropped": "-"}
+STATUS_MARK = {"done": "✓", "partial": "~", "missed": "✗", "planned": " ", "dropped": "-", "skipped": "·"}
 PLIST = Path.home() / "Library/LaunchAgents/com.trailplan.sync.plist"
 DASHBOARD = ROOT / "dashboard.html"
 
@@ -402,7 +402,7 @@ def _print_days(store: Store, start: date, end: date) -> None:
 def _print_week(store: Store, mon: date) -> None:
     info = store.weeks.get(mon.isoformat(), {})
     sessions = store.between(mon, mon + timedelta(days=6))
-    run_min = sum(s.minutes for s in sessions if s.is_run)
+    run_min = sum(s.minutes for s in sessions if s.counts)
     phase = info.get("phase", "-")
     race = f" · {info['race']}" if info.get("race") else ""
     print(f"\nWeek {info.get('number', '?')} · {phase}{race} · {mon:%d %b} – {mon + timedelta(days=6):%d %b} · {fmt_min(run_min)} running")
@@ -416,7 +416,7 @@ def _print_season(store: Store) -> None:
     for iso, info in sorted(store.weeks.items()):
         mon = date.fromisoformat(iso)
         sessions = store.between(mon, mon + timedelta(days=6))
-        run_min = sum(s.minutes for s in sessions if s.is_run)
+        run_min = sum(s.minutes for s in sessions if s.counts)
         longs = [s for s in sessions if s.kind == "long"]
         key = info["race"] and f"RACE: {info['race']}" or next((s.title for s in sessions if s.kind == "quality"), "")
         long_txt = fmt_min(longs[0].minutes) if longs else ""

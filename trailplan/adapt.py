@@ -88,7 +88,9 @@ def reconcile(store: Store, activities: list[Activity], start: date, end: date) 
             continue
         ratio = ran / s.minutes if s.minutes else 1
         s.status = "done" if ratio >= 0.6 else "partial" if ratio >= 0.25 else "missed"
-        if s.status != "done":
+        if s.optional and s.status != "done":  # a bonus run is never a miss
+            s.status = "skipped" if s.status == "missed" else "done"
+        if s.status not in ("done", "skipped"):
             msgs.append(f"{s.date:%a %d %b}: {s.title} {s.status} ({round(ran)} of {s.minutes} min).")
         if runs:
             s.actual["flags"] = assess(s)

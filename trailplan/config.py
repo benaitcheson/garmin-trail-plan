@@ -53,6 +53,12 @@ class Race:
         return self.distance_km > 42.2 or self.est_min >= 300
 
     @property
+    def finishes_after_dark(self) -> bool:
+        """Will you still be out at 6pm on race day? Then train with a headlamp."""
+        h, m = (int(x) for x in self.start.split(":")[:2])
+        return h * 60 + m + self.est_min >= 18 * 60
+
+    @property
     def vert_per_hour(self) -> float:
         return self.elevation_m / (self.est_min / 60) if self.est_min else 0
 

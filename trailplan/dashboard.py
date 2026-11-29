@@ -68,7 +68,7 @@ def build_data(store: Store, cfg: Config, today: date) -> dict:
             "number": info.get("number"),
             "phase": info.get("phase", ""),
             "race": info.get("race", ""),
-            "planned": sum(s.minutes for s in runs),
+            "planned": sum(s.minutes for s in runs if s.counts),
             "done": sum(done) if past else None,
             "planned_long": max((s.minutes for s in longs), default=None),
             "done_long": max(done_long, default=None) if past else None,
@@ -501,7 +501,7 @@ function renderSessions() {
     h("th", { class: "num", text: "Planned" }), h("th", { class: "num", text: "Done" }), h("th", { class: "num", text: "Avg HR" }),
     h("th", { text: "HR zones" }), h("th", { class: "num", text: "Climb" }))));
   const tb = h("tbody");
-  const label = { done: "✓ done", partial: "~ partial", missed: "✗ missed", planned: "", dropped: "– dropped" };
+  const label = { done: "✓ done", partial: "~ partial", missed: "✗ missed", planned: "", dropped: "– dropped", skipped: "· optional, skipped" };
   for (const s of DATA.sessions) {
     const future = s.date > DATA.today;
     const zt = s.zones ? s.zones.reduce((a, b) => a + b, 0) : 0;

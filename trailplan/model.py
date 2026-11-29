@@ -52,11 +52,12 @@ class Session:
     exercises: list[Exercise] = field(default_factory=list)
     week: int = 0
     phase: str = ""
-    status: str = "planned"  # planned | done | partial | missed | dropped
+    status: str = "planned"  # planned | done | partial | missed | dropped | skipped (optional run not done)
     adjusted: str = ""  # why the session was changed from the original plan
     original_title: str = ""
     target_vert: int = 0  # metres of climbing to aim for (long runs)
     actual: dict = field(default_factory=dict)  # what you did: minutes, avg_hr, zones, elev, load, flags
+    optional: bool = False  # a bonus run: never counted in weekly totals, never "missed"
 
     @property
     def id(self) -> str:
@@ -65,6 +66,11 @@ class Session:
     @property
     def is_run(self) -> bool:
         return self.kind in RUN_KINDS
+
+    @property
+    def counts(self) -> bool:
+        """A run that is part of the week's planned load (optional runs are extra)."""
+        return self.is_run and not self.optional
 
     @property
     def uploadable(self) -> bool:

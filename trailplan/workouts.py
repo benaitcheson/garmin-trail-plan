@@ -87,6 +87,14 @@ def easy(day: date, minutes: int, title: str = "Yap and Trot") -> Session:
     return Session(day, "easy", f"{title} {fmt_min(minutes)}", "Easy aerobic running, ideally on trails.", steps)
 
 
+def optional_easy(day: date, minutes: int) -> Session:
+    """A bonus easy run for weeks when you have the time and the legs."""
+    s = easy(day, minutes, title="Optional Yap and Trot")
+    s.description = "Bonus run, ideally on hilly trails. Only if you have the time and the legs - skip it guilt-free."
+    s.optional = True
+    return s
+
+
 def recovery(day: date, minutes: int = 30) -> Session:
     return Session(
         day,
@@ -145,11 +153,11 @@ def surges(day: date, reps: int = 6) -> Session:
     )
 
 
-def hike_repeats(day: date, reps: int = 4) -> Session:
+def hike_repeats(day: date, reps: int = 4, mins: int = 3) -> Session:
     return Session(
         day,
         "quality",
-        f"Power-Hike Repeats {reps}x3min",
+        f"Power-Hike Repeats {reps}x{mins}min",
         "Race-day climbing practice on the steepest hill you can find. Hike hard, don't run.",
         [
             _warmup(10),
@@ -157,8 +165,8 @@ def hike_repeats(day: date, reps: int = 4) -> Session:
                 "repeat",
                 reps=reps,
                 steps=[
-                    Step("run", 3 * M, 3, "Power-hike: hands on quads, short quick steps - Zone 3"),
-                    Step("recovery", None, None, "Jog back down. Press LAP at the bottom", estimate=150),
+                    Step("run", mins * M, 3, "Power-hike: hands on quads, short quick steps - Zone 3"),
+                    Step("recovery", None, None, "Jog back down. Press LAP at the bottom", estimate=mins * 50),
                 ],
             ),
             _cooldown(5),
@@ -333,9 +341,14 @@ def long_run(day: date, minutes: int, vert_per_hour: float = 0, steady_finish: b
     )
 
 
-def race_sim(day: date, minutes: int, vert_per_hour: float, ultra: bool) -> Session:
+def race_sim(day: date, minutes: int, vert_per_hour: float, ultra: bool, night: bool = False) -> Session:
     minutes = r5(minutes)
     desc = "Race rehearsal: race shoes, pack, food and drinks." + _vert_note(minutes, vert_per_hour)
+    if night:
+        desc = (
+            "Night rehearsal: start mid-afternoon so the last hour or more is in the dark. "
+            "Race headlamp and spare battery. " + desc
+        )
     if ultra:
         steps = [
             _warmup(15),
@@ -351,7 +364,7 @@ def race_sim(day: date, minutes: int, vert_per_hour: float, ultra: bool) -> Sess
             Step("run", 20 * M, 2, "Ease back"),
         ]
     return Session(
-        day, "long", f"Race-Sim Long Run {fmt_min(minutes)}", desc, steps,
+        day, "long", f"Race-Sim Long Run {fmt_min(minutes)}" + (" (night)" if night else ""), desc, steps,
         target_vert=_vert_target(minutes, vert_per_hour),
     )
 
@@ -439,7 +452,7 @@ def time_trial(day: date, km: float) -> Session:
         day,
         "quality",
         f"{label} Time Trial",
-        f"All-out {label} - parkrun is perfect. Start controlled, race the last third. A PB attempt.",
+        f"All-out {label} - parkrun is perfect. Start controlled, race the last third.",
         [
             _warmup(15),
             _strides(4),

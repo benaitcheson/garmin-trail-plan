@@ -68,6 +68,14 @@ Hill repeats use the LAP button: press it at the bottom of the hill to start the
 
 **Fuel prompts:** long runs and back-to-backs are split into 30-minute steps. At each one the watch beeps and shows **FUEL: gel + drink**, so you practise race-day fuelling on every long run. Change the interval with `fuel_every_min` in `season.toml` (`0` turns it off). Road races pushed with `road-race` carry their own gel reminders. For trail races, set up the same reminders on the watch under Trail Run → settings → Alerts → Add New → **Custom**, recurring every 30 min (or every ~250 calories).
 
+## What a trail week looks like
+
+The midweek session rotates so no two weeks in a row are the same. Base cycles hill sprints, trail surges, power-hike repeats and a progression run. Build cycles hill repeats, fartlek, power-hike repeats and steady hills. Peak cycles climb tempo, longer power-hike repeats and steady hills. Every third base week the long run finishes steady.
+
+- **Parkrun weeks:** every fourth hard week in base and build, the midweek session becomes an easy run with strides and Saturday is a 5k time trial. This needs `long_run_day = "sun"` and 4 or fewer run days.
+- **Optional fifth run:** in build and peak, a 4-day week also gets an `Optional Yap and Trot` on the Thursday. It isn't counted in the week's run time and skipping it is never recorded as a miss.
+- **Night long run:** if a race will keep you out past 6pm (from its `start` and estimated time), the first peak long run is marked `(night)`: start mid-afternoon and finish under a headlamp.
+
 ## Changing things
 
 Edit `season.toml` (races and goal times, days per week, long-run day, strength on/off, fuel interval, race-day carbs and fluid), then `uv run trailplan plan`. Past days and their history are kept. Today is also kept once it's been synced or adapted, and everything after that is rebuilt. `uv run trailplan reset` removes every workout this app put on Garmin.

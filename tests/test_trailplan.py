@@ -256,7 +256,30 @@ def test_parse_goal_times():
     assert _parse_hm("3:50") == 230 and _parse_hm("0:44:00") == 44 and _parse_hm("6:30") == 390
 
 
-def test_road_block_between_guzzler_and_cradle(season):
+ROAD_RACES = """
+[[race]]
+name = "Bridge to Brisbane 10k"
+type = "road"
+date = 2027-09-12
+distance_km = 10
+priority = "B"
+goal_time = "0:44:00"
+
+[[race]]
+name = "Melbourne Marathon"
+type = "road"
+date = 2027-10-10
+distance_km = 42.195
+priority = "A"
+goal_time = "3:50"
+"""
+
+
+def test_road_block_between_guzzler_and_cradle(tmp_path):
+    # season.toml is trail-only; add a road block so road training stays covered.
+    toml = tmp_path / "season.toml"
+    toml.write_text((ROOT / "season.toml").read_text() + ROAD_RACES)
+    season = build_season(load_config(toml), date(2026, 10, 15), 240, 90)
     road = [s for s in season.sessions if date(2027, 8, 1) <= s.date < date(2027, 10, 10)]
     titles = [s.title for s in road]
     assert any(t.startswith("Intervals") for t in titles)
@@ -387,3 +410,30 @@ def test_steady_finish_long_run_keeps_duration_and_is_base_only(season):
     assert "steady" in steady.title and any(st.zone == 3 for st in steady.steps)
     found = [s for s in season.sessions if s.kind == "long" and "steady" in s.title]
     assert found and all(s.phase == "base" for s in found)
+
+
+def test_optional_fifth_run_is_extra_and_never_missed(season, tmp_path):
+    opt = [s for s in season.sessions if s.optional]
+    assert opt and all(s.phase in ("build", "peak") and s.kind == "easy" for s in opt)
+    wk = next(wk for wk in season.weeks if any(s.optional for s in wk.sessions))
+    assert wk.run_minutes == sum(s.minutes for s in wk.sessions if s.is_run and not s.optional)
+    assert sum(s.counts for s in wk.sessions) <= 4, "still a 4-day week without it"
+    # Round-trips through the state file, and skipping it isn't reported as a miss.
+    store = make_store(tmp_path, w.optional_easy(MON, 45))
+    store.save()
+    store = Store.load(store.path)
+    assert reconcile(store, [], MON, MON) == []
+    assert store.run_on(MON).optional and store.run_on(MON).status == "skipped"
+
+
+def test_parkrun_weeks_and_night_long_run(season):
+    trials = [s for s in season.sessions if s.title == "5k Time Trial"]
+    assert trials and all(s.date.weekday() == 5 and s.phase in ("base", "build") for s in trials)
+    for s in trials:  # the midweek session steps aside, and the long run follows on Sunday
+        wk = next(wk for wk in season.weeks if s in wk.sessions)
+        assert sum(x.kind == "quality" for x in wk.sessions) == 1
+        assert any(x.kind == "long" and x.date == s.date + timedelta(days=1) for x in wk.sessions)
+    # Only Guzzler (06:30 start, 18h30) runs into the night.
+    night = [s for s in season.sessions if "(night)" in s.title]
+    assert len(night) == 1 and date(2027, 6, 1) < night[0].date < date(2027, 7, 17)
+    assert any(s.title.startswith("Power-Hike Repeats") and s.phase in ("build", "peak") for s in season.sessions)
