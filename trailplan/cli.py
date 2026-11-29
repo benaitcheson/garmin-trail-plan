@@ -63,6 +63,9 @@ def main() -> None:
 
     args = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING)
+    if not args.verbose:
+        # The Garmin library warns about every login route it tries before one works. Use -v to see them.
+        logging.getLogger("garminconnect").setLevel(logging.ERROR)
     try:
         {
             "plan": cmd_plan, "show": cmd_show, "sync": cmd_sync, "login": cmd_login,
@@ -85,7 +88,18 @@ def _connect():
     from .garmin import connect
 
     if sys.stdin.isatty() or (os.environ.get("GARMIN_EMAIL") and os.environ.get("GARMIN_PASSWORD")):
-        return connect()
+        from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
+
+        try:
+            return connect()
+        except GarminConnectAuthenticationError:
+            sys.exit("Garmin didn't accept that email, password or MFA code. Run the command again to retry.")
+        except GarminConnectTooManyRequestsError:
+            sys.exit("Garmin is rate-limiting logins right now. Wait 15-30 minutes, then try again.")
+        except Exception as e:
+            if logging.getLogger().isEnabledFor(logging.DEBUG):
+                raise
+            sys.exit(f"Couldn't log in to Garmin: {e}\nRun again with -v for the full details.")
     # No terminal to type a password into (scheduler, or an embedded shell): saved tokens only.
     from garminconnect import Garmin
 
