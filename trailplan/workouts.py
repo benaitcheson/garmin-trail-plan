@@ -131,6 +131,58 @@ def hill_sprints(day: date, minutes: int) -> Session:
     )
 
 
+def surges(day: date, reps: int = 6) -> Session:
+    return Session(
+        day,
+        "quality",
+        f"Trail Surges {reps}x1min",
+        "Playful speed: pick it up for a minute, then float. Quick feet, never a sprint.",
+        [
+            _warmup(10),
+            Step("repeat", reps=reps, steps=[Step("run", 60, 3, "Surge - Zone 3"), Step("recovery", 2 * M, 2, "Float")]),
+            _cooldown(10),
+        ],
+    )
+
+
+def hike_repeats(day: date, reps: int = 4) -> Session:
+    return Session(
+        day,
+        "quality",
+        f"Power-Hike Repeats {reps}x3min",
+        "Race-day climbing practice on the steepest hill you can find. Hike hard, don't run.",
+        [
+            _warmup(10),
+            Step(
+                "repeat",
+                reps=reps,
+                steps=[
+                    Step("run", 3 * M, 3, "Power-hike: hands on quads, short quick steps - Zone 3"),
+                    Step("recovery", None, None, "Jog back down. Press LAP at the bottom", estimate=150),
+                ],
+            ),
+            _cooldown(5),
+        ],
+    )
+
+
+def progression(day: date, minutes: int, finish: int = 10) -> Session:
+    minutes = r5(minutes)
+    easy_min = max(minutes - 10, 10)
+    return Session(
+        day,
+        "quality",
+        f"Progression Run {fmt_min(10 + easy_min + finish + 5)}",
+        f"Easy run that winds up to a steady last {finish} min. Finish strong, not spent.",
+        [
+            _warmup(10),
+            Step("run", easy_min * M, 2, EASY_NOTE),
+            Step("run", finish * M, 3, "Steady finish - Zone 3"),
+            _cooldown(5),
+        ],
+    )
+
+
 HILL_PROGRESSION = [(5, 60), (6, 60), (6, 90), (7, 90), (6, 120), (8, 90), (7, 120), (10, 90)]
 
 
@@ -255,14 +307,28 @@ def _vert_note(minutes: int, vert_per_hour: float) -> str:
     return f" Aim for ~{target} m of climbing." if target else ""
 
 
-def long_run(day: date, minutes: int, vert_per_hour: float = 0) -> Session:
+def long_run(day: date, minutes: int, vert_per_hour: float = 0, steady_finish: bool = False) -> Session:
+    """Easy long run. With steady_finish, the last 10-20 min (before a short ease-off) are Zone 3."""
     minutes = r5(minutes)
+    finish = min(r5(minutes * 0.15), 20) if steady_finish and minutes >= 60 else 0
+    title = f"Long Run {fmt_min(minutes)}"
+    desc = "Time on feet, not pace. Hilly trail route."
+    steps = [_warmup(15), Step("run", (minutes - 15) * M, 2, EASY_NOTE)]
+    if finish:
+        title += f" ({finish}min steady)"
+        desc = f"Easy until the last {finish + 5} min, then {finish} min steady on tired legs. Hilly trail route."
+        steps = [
+            _warmup(15),
+            Step("run", (minutes - 20 - finish) * M, 2, EASY_NOTE),
+            Step("run", finish * M, 3, "Steady finish - Zone 3. Strong, not racing"),
+            _cooldown(5),
+        ]
     return Session(
         day,
         "long",
-        f"Long Run {fmt_min(minutes)}",
-        "Time on feet, not pace. Hilly trail route." + _vert_note(minutes, vert_per_hour) + " " + FUEL_NOTE,
-        [_warmup(15), Step("run", (minutes - 15) * M, 2, EASY_NOTE)],
+        title,
+        desc + _vert_note(minutes, vert_per_hour) + " " + FUEL_NOTE,
+        steps,
         target_vert=_vert_target(minutes, vert_per_hour),
     )
 

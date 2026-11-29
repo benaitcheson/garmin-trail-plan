@@ -256,16 +256,14 @@ def _week_sessions(
             if phase == "peak" and not deload:
                 out.append(w.race_sim(d, max(L, 60), vph, race.ultra))
             else:
-                out.append(w.long_run(d, max(L, 45), vph))
+                # Every third base week the long run finishes steady, for a change of gear.
+                steady = phase == "base" and not deload and level % 3 == 2
+                out.append(w.long_run(d, max(L, 45), vph, steady_finish=steady))
         elif role == "Q1":
             if easy_wk:
                 out.append(w.strides(d, 35))
-            elif phase == "base":
-                out.append(w.hill_sprints(d, clamp(W * 0.12, 20, 50)))
-            elif phase == "build":
-                out.append(w.hill_repeats(d, level))
-            elif phase == "peak":
-                out.append(w.climb_tempo(d, level))
+            elif phase in ("base", "build", "peak"):
+                out.append(_key_session(d, phase, level, W, has_q2=days >= 5))
             else:
                 out.append(w.sharpener(d))
         elif role == "Q2" and not easy_wk:
@@ -297,6 +295,32 @@ def _week_sessions(
         out += [w.strength(long_date + timedelta(days=o), light=phase == "taper") for o in offsets]
 
     return sorted(out, key=lambda s: (s.date, s.kind == "strength"))
+
+
+def _key_session(d: date, phase: str, level: int, W: float, has_q2: bool) -> Session:
+    """The week's main trail session, rotated so no two weeks in a row look the same.
+
+    `level` counts the non-deload weeks so far in this phase. Each session type keeps
+    its own progression, so rotating doesn't reset how hard it is.
+    """
+    if phase == "base":
+        cycle, slot = divmod(level, 4)
+        easy_min = clamp(W * 0.12, 20, 50)
+        if slot == 0:
+            return w.hill_sprints(d, easy_min)
+        if slot == 1:
+            return w.surges(d, min(6 + cycle, 8))
+        if slot == 2:
+            return w.hike_repeats(d, min(4 + cycle, 6))
+        return w.progression(d, easy_min, min(10 + 5 * cycle, 20))
+    if has_q2:  # 5+ run days: the second session (fartlek / steady) already adds the variety
+        return w.hill_repeats(d, level) if phase == "build" else w.climb_tempo(d, level)
+    if phase == "build":
+        # Hills every other week, with a fartlek or steady run in between.
+        if level % 2 == 0:
+            return w.hill_repeats(d, level // 2)
+        return w.fartlek(d, level // 2) if level % 4 == 1 else w.steady(d, level // 4)
+    return w.climb_tempo(d, level // 2) if level % 2 == 0 else w.steady(d, 2 + level // 2)
 
 
 def _road_session(

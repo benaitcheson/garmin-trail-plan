@@ -367,3 +367,23 @@ def test_missed_hard_session_dropped_on_low_readiness(tmp_path):
     reconcile(store, [], wed, wed)
     adapt_today(store, thu, LOW, trained_today=False)
     assert store.run_on(thu) is None
+
+
+def test_key_session_rotates_week_to_week(season):
+    # No two consecutive hard weeks in a trail block repeat the same kind of session.
+    for wk, nxt in zip(season.weeks, season.weeks[1:]):
+        if wk.phase not in ("base", "build", "peak") or wk.phase != nxt.phase or wk.deload or nxt.deload:
+            continue
+        a = next((s.title.rsplit(" ", 1)[0] for s in wk.sessions if s.kind == "quality"), None)
+        b = next((s.title.rsplit(" ", 1)[0] for s in nxt.sessions if s.kind == "quality"), None)
+        road = any("@MP" in s.title or s.title.startswith(("Threshold", "Intervals")) for s in wk.sessions + nxt.sessions)
+        if a and b and not road:
+            assert a != b, (wk.monday, a)
+
+
+def test_steady_finish_long_run_keeps_duration_and_is_base_only(season):
+    plain, steady = w.long_run(MON, 85), w.long_run(MON, 85, steady_finish=True)
+    assert steady.minutes == plain.minutes == 85
+    assert "steady" in steady.title and any(st.zone == 3 for st in steady.steps)
+    found = [s for s in season.sessions if s.kind == "long" and "steady" in s.title]
+    assert found and all(s.phase == "base" for s in found)
